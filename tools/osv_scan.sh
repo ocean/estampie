@@ -133,17 +133,32 @@ sys.exit(f"osv_scan: build-image: FAILED, the fixes are {age:.0f} days old and t
          f"from {accepted_file}")
 PY
             fi
-            python3 -I - tools/osv-build-image.toml build/osv/build-image-all.json <<'PY'
+            # Accepted ids the pinned image no longer has: reported, and with OSV_PRUNE_ACCEPTED=1 (the build image
+            # job) removed from the list.
+            python3 -I - tools/osv-build-image.toml build/osv/build-image-all.json "${OSV_PRUNE_ACCEPTED:-0}" <<'PY' || fail=1
 import json, re, sys
-accepted = re.findall(r'^id = "([^"]+)"', open(sys.argv[1]).read(), re.M)
-try:                                                  # accepted ids the pinned image no longer has: report only
-    results = json.load(open(sys.argv[2])).get("results") or []
+path, report, prune = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
+text = open(path).read()
+accepted = re.findall(r'^id = "([^"]+)"', text, re.M)
+try:
+    results = json.load(open(report)).get("results") or []
 except (OSError, ValueError):
-    sys.exit(0)
+    sys.exit(0)                                       # (no report: the scan above has already failed)
+if not any(r["packages"] for r in results):
+    sys.exit(0)                                       # (nothing scanned: nothing can be called fixed)
 have = {v["id"] for r in results for p in r["packages"] for v in p.get("vulnerabilities", [])}
 gone = [i for i in accepted if i not in have]
-if have and gone:
-    print(f"osv_scan: build-image: {len(gone)} accepted ids no longer found, can go from {sys.argv[1]}: {' '.join(gone)}")
+if not gone:
+    sys.exit(0)
+if not prune:
+    print(f"osv_scan: build-image: {len(gone)} accepted ids no longer found, can go from {path}: {' '.join(gone)}")
+    sys.exit(0)
+for i in gone:
+    text, n = re.subn(r'\[\[IgnoredVulns\]\]\nid = "' + re.escape(i) + r'"\n(?:[a-zA-Z]+ = .*\n)*\n?', "", text)
+    if n != 1:
+        sys.exit(f"osv_scan: build-image: FAILED, couldn't remove {i} from {path}")
+open(path, "w").write(text.rstrip("\n") + "\n")
+print(f"osv_scan: build-image: {len(gone)} accepted ids no longer found, removed from {path}: {' '.join(gone)}")
 PY
         else skip build-image "no Docker"; fi ;;
     espeak)

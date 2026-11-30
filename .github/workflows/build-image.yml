@@ -2,7 +2,7 @@
 # packages (tools/build-image/apko.lock.json); when any is newer it publishes the image to
 # ghcr.io/ocean/fm-1-firmware-build-image and pins its digest in tools/toolchain.lock, then:
 #   builds the firmware natively and in the new image, and checks the two are byte for byte the same;
-#   scans the new image (tools/osv_scan.sh build-image);
+#   scans the new image (tools/osv_scan.sh build-image), and removes the accepted findings it no longer has;
 #   pushes the new pins to the build-image-update branch, and opens an issue (or updates the open one) with both
 #   results and a link to open the pull request.
 # Drew opens the pull request, so host tests and supply chain run on it as on any other: one opened with this
@@ -82,7 +82,7 @@ jobs:
       - name: Scan the new image
         id: scan
         if: steps.update.outputs.changed == '1'
-        run: tools/osv_scan.sh build-image | tee build/scan.txt
+        run: OSV_PRUNE_ACCEPTED=1 tools/osv_scan.sh build-image | tee build/scan.txt
 
       - name: The branch, and an issue to open its pull request
         if: always() && steps.update.outputs.changed == '1'
@@ -97,7 +97,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
-          git add tools/build-image/apko.lock.json tools/toolchain.lock
+          git add tools/build-image/apko.lock.json tools/toolchain.lock tools/osv-build-image.toml
           git commit -q -F - <<EOF
           The build image rebuilt from Wolfi's newest packages
 

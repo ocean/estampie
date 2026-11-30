@@ -7,26 +7,6 @@
 # repository's sources. Every entry expires: after ignoreUntil the scan fails again, so each is re-checked.
 
 [[IgnoredVulns]]
-id = "CGA-58w2-4q2m-5rmr"
-ignoreUntil = 2027-01-15
-reason = "glibc CVE-2026-100290 (regcomp / regexec after a failed allocation) in the Wolfi build image: no fix in Wolfi yet (Chainguard's advisory published 2026-11-19); offline, unprivileged compile-only container"
-
-[[IgnoredVulns]]
-id = "CGA-fm3p-38p4-mcr7"
-ignoreUntil = 2027-01-15
-reason = "glibc CVE-2026-100290 (regcomp / regexec after a failed allocation) in the Wolfi build image: no fix in Wolfi yet (Chainguard's advisory published 2026-11-19); offline, unprivileged compile-only container"
-
-[[IgnoredVulns]]
-id = "CGA-855x-633p-r3x6"
-ignoreUntil = 2027-01-15
-reason = "glibc CVE-2026-115819 (wide scanf %s / %[ without l) in the Wolfi build image: no fix in Wolfi yet (Chainguard's advisory published 2026-11-19); offline, unprivileged compile-only container"
-
-[[IgnoredVulns]]
-id = "CGA-xv5h-55w4-h4p4"
-ignoreUntil = 2027-01-15
-reason = "glibc CVE-2026-115819 (wide scanf %s / %[ without l) in the Wolfi build image: no fix in Wolfi yet (Chainguard's advisory published 2026-11-19); offline, unprivileged compile-only container"
-
-[[IgnoredVulns]]
 id = "CGA-cv5j-mxj4-3q6h"
 ignoreUntil = 2027-01-15
 reason = "glibc CVE-2026-121758 (iconv from ISO-2022-CN-EXT over-read) in the Wolfi build image: no fix in Wolfi yet (Chainguard's advisory published 2026-11-24); the compiler converts no character sets; offline, unprivileged compile-only container"
