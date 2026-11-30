@@ -29,6 +29,10 @@ jobs:
       contents: write
       packages: write
       issues: write
+    # bash with pipefail (a step's own default is bash -e): a failure piped into tee must still fail its step.
+    defaults:
+      run:
+        shell: bash
     steps:
       # Every action pinned to a commit (a tag can be moved), its version in the comment.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
@@ -41,6 +45,7 @@ jobs:
       - name: Newer packages?
         id: update
         run: |
+          mkdir -p build
           tools/build_image.sh --update | tee build/build-image.txt
           if git diff --quiet tools/build-image/apko.lock.json; then
             echo "changed=0" >> "$GITHUB_OUTPUT"
