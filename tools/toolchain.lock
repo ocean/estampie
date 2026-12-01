@@ -39,4 +39,4 @@ fm1-hw-emu     git           main                           056621b0c3187e671232
 fm1-reader     git           main                           2f49d91c142b1304fc5654496b35d40607d8511e                          https://github.com/charlesvestal/fm1-reader.git
 # The container the JieLi tools run in on macOS / non-x86 hosts (tools/build.py): sha256 is the image index digest.
 # Built with apko from Wolfi's packages (tools/build-image/: apko.yaml, and apko.lock.json pinning each package).
-build-image    linux-amd64   wolfi                          77123065291a4ad8ae00bc8af22ce6ea98b9c94d9a5220dcc1a59ff4c89ea0bb  ghcr.io/ocean/fm-1-firmware-build-image:wolfi
+build-image    linux-amd64   wolfi                          bffe546e3d3bdf0383798a14d64f5ff36b34564c30ca024a04f6fc1f8f69165d  ghcr.io/ocean/fm-1-firmware-build-image:wolfi
