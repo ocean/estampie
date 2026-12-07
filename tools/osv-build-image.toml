@@ -5,33 +5,3 @@
 # .github/workflows/build-image.yml). Chainguard's advisories (CGA-) name each CVE, often twice. Exposure: the
 # container has no network, no shell, no capabilities, a read-only root, and runs only JieLi's compiler on this
 # repository's sources. Every entry expires: after ignoreUntil the scan fails again, so each is re-checked.
-
-[[IgnoredVulns]]
-id = "CGA-cv5j-mxj4-3q6h"
-ignoreUntil = 2027-01-15
-reason = "glibc CVE-2026-121758 (iconv from ISO-2022-CN-EXT over-read) in the Wolfi build image: no fix in Wolfi yet (Chainguard's advisory published 2026-11-24); the compiler converts no character sets; offline, unprivileged compile-only container"
-
-[[IgnoredVulns]]
-id = "CGA-x2m9-83jm-8764"
-ignoreUntil = 2027-01-15
-reason = "glibc CVE-2026-121758 (iconv from ISO-2022-CN-EXT over-read) in the Wolfi build image: no fix in Wolfi yet (Chainguard's advisory published 2026-11-24); the compiler converts no character sets; offline, unprivileged compile-only container"
-
-[[IgnoredVulns]]
-id = "CGA-h7qv-xjvc-q6wp"
-ignoreUntil = 2027-01-15
-reason = "glibc CVE-2026-124024 (iconv from UCS-4 to IBM1390 / IBM1399 over-read) in the Wolfi build image: no fix in Wolfi yet (Chainguard's advisory published 2026-11-24); the compiler converts no character sets; offline, unprivileged compile-only container"
-
-[[IgnoredVulns]]
-id = "CGA-jfrj-3m38-9c33"
-ignoreUntil = 2027-01-15
-reason = "glibc CVE-2026-124024 (iconv from UCS-4 to IBM1390 / IBM1399 over-read) in the Wolfi build image: no fix in Wolfi yet (Chainguard's advisory published 2026-11-24); the compiler converts no character sets; offline, unprivileged compile-only container"
-
-[[IgnoredVulns]]
-id = "CGA-73fj-6w9m-6rgj"
-ignoreUntil = 2027-01-15
-reason = "glibc CVE-2026-126765 (glob frees a name twice when an allocation fails part-way through prepending the directory) in the Wolfi build image: no fix in Wolfi yet (Chainguard's advisory published 2026-11-26); reached only near the memory limit, on the compiler's own build directory; offline, unprivileged compile-only container"
-
-[[IgnoredVulns]]
-id = "CGA-8gp4-7rj2-c32x"
-ignoreUntil = 2027-01-15
-reason = "glibc CVE-2026-126765 (glob frees a name twice when an allocation fails part-way through prepending the directory) in the Wolfi build image: no fix in Wolfi yet (Chainguard's advisory published 2026-11-26); reached only near the memory limit, on the compiler's own build directory; offline, unprivileged compile-only container"
