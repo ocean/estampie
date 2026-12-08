@@ -4,10 +4,12 @@
 #   python       uv.lock (the generators, the installer tools)
 #   node         whether a newer release of the pinned Node line is a security release (OSV doesn't cover Node)
 #   hw-emu       the Rust hardware emulator's Cargo.lock (when tools/setup_toolchain.sh --hw fetched it)
-#   build-image  the pinned container the JieLi tools run in (needs Docker and apko); accepted findings, each with a
-#                reason and an expiry, are in tools/osv-build-image.toml. The image Wolfi's newest packages would make
-#                is built and scanned too: once it fixes an accepted finding and is six days old, the scan fails, so
-#                the pin moves before the expiry
+#   build-image  the pinned container the JieLi tools run in (needs Docker): ghcr.io/ocean/fm1-firmware-build-image,
+#                Wolfi's glibc and C++ runtime, built with apko, signed and rebuilt every five days in
+#                github.com/ocean/fm1-firmware-build-image. Accepted findings, each with a reason and an expiry, are in
+#                tools/osv-build-image.toml. The tag's newer image is scanned too: once it fixes an accepted finding and
+#                is nine days old (five for the rebuild, four to move the pin), the scan fails, so the pin moves before
+#                the expiry
 #   espeak       the screen reader's voice (fm1-reader's web/espeak/, in the emulator page): eSpeak NG at the commit it
 #                was built from, asked of osv.dev by commit (osv-scanner scans no prebuilt WebAssembly); accepted findings,
 #                one a line with an expiry and a reason, in tools/osv-espeak-accepted.txt
@@ -82,32 +84,24 @@ print(" ".join(r["version"] for r in newer if r["security"]))' "$have") || newer
                 "$OSV" scan image --archive build/osv/build-image.tar --format json --all-packages \
                     > build/osv/build-image-all.json 2> /dev/null
             rm -f build/osv/build-image.tar
-            # The newer image: ours is built by apko from Wolfi's packages (tools/build_image.sh), so a newer one is
-            # what Wolfi's newest packages make. Build it from a lock re-resolved here (the repository's is left
-            # alone), scan it without the accepted list, and fail once it fixes an accepted finding and is six days
-            # old (apko dates an image by its newest package): .github/workflows/build-image.yml rebuilds every five
-            # days, so this fails only when that has stopped. One that fixes none is only reported.
-            APKO=.toolchain/bin/apko
-            if [ ! -x $APKO ]; then
-                echo "osv_scan: build-image: FAILED, no apko to check for newer packages (tools/setup_toolchain.sh --only apko)"
-                fail=1
-            elif ! env -u SOURCE_DATE_EPOCH $APKO lock tools/build-image/apko.yaml \
-                    --output build/osv/apko.lock.newer.json >/dev/null 2>&1; then
-                echo "osv_scan: build-image: FAILED, couldn't re-resolve Wolfi's packages (apko lock)"; fail=1
-            elif ! cmp -s build/osv/apko.lock.newer.json tools/build-image/apko.lock.json; then
-                env -u SOURCE_DATE_EPOCH $APKO build --lockfile build/osv/apko.lock.newer.json --sbom=false \
-                    tools/build-image/apko.yaml fm-1-firmware-build-image:newer build/osv/build-image-newer.tar \
-                    >/dev/null 2>&1 &&
+            latest=$(docker buildx imagetools inspect "${IMG%@*}" 2>/dev/null | awk '/^Digest:/ { print $2; exit }')
+            if [ -n "$latest" ] && [ "${IMG#*@}" != "$latest" ]; then
+                # A newer image: scan it too, without the accepted list, and fail once it fixes an accepted finding
+                # and is nine days old, so a fix is taken soon, not at the accepted list's expiry. Its age is its own
+                # date (apko dates an image by its newest package). One that fixes none is only reported.
+                NEW="${IMG%@*}@$latest"
+                created=$(docker buildx imagetools inspect --raw "$NEW" 2>/dev/null | python3 -I -c 'import json, sys
+print(json.load(sys.stdin)["annotations"]["org.opencontainers.image.created"])' 2>/dev/null)
+                docker pull -q --platform linux/amd64 "$NEW" >/dev/null &&
+                    docker save --platform linux/amd64 -o build/osv/build-image-newer.tar "$NEW" &&
                     "$OSV" scan image --archive build/osv/build-image-newer.tar --format json --all-packages \
                         > build/osv/build-image-newer.json 2> /dev/null
-                created=$(tar -xOf build/osv/build-image-newer.tar index.json 2>/dev/null | python3 -I -c 'import json, sys
-print(json.load(sys.stdin)["annotations"]["org.opencontainers.image.created"])' 2>/dev/null)
                 rm -f build/osv/build-image-newer.tar
-                python3 -I - "$created" tools/osv-build-image.toml build/osv/build-image-all.json \
+                python3 -I - "$NEW" "$created" tools/osv-build-image.toml build/osv/build-image-all.json \
                     build/osv/build-image-newer.json <<'PY' || fail=1
 import json, re, sys
 from datetime import datetime, timezone
-created, accepted_file, cur_file, newer_file = sys.argv[1:]
+new, created, accepted_file, cur_file, newer_file = sys.argv[1:]
 def ids(path):
     try:
         results = json.load(open(path)).get("results") or []
@@ -116,49 +110,37 @@ def ids(path):
     return {v["id"] for r in results for p in r["packages"] for v in p.get("vulnerabilities", [])}
 accepted = set(re.findall(r'^id = "([^"]+)"', open(accepted_file).read(), re.M))
 cur, newer = ids(cur_file), ids(newer_file)
-print("osv_scan: build-image: Wolfi has newer packages (tools/build_image.sh --update --publish takes them)")
-if cur is None or newer is None or not created:
-    sys.exit("osv_scan: build-image: FAILED, the newer image could not be built or scanned (build/osv/build-image-newer.json)")
+name, digest = new.split("@")
+print(f"osv_scan: build-image: {name} has a newer digest, {digest} (update tools/toolchain.lock)")
+if cur is None or newer is None:
+    sys.exit("osv_scan: build-image: FAILED, the newer image could not be scanned (build/osv/build-image-newer.json)")
 fixed = sorted(accepted & cur - newer)
 if not fixed:
-    print("osv_scan: build-image: the newer packages fix none of the accepted findings")
+    print("osv_scan: build-image: the newer image fixes none of the accepted findings")
     sys.exit(0)
-age = (datetime.now(timezone.utc) - datetime.fromisoformat(created.replace("Z", "+00:00"))).total_seconds() / 86400
-print(f"osv_scan: build-image: the newer packages fix {len(fixed)} accepted: {' '.join(fixed)}")
-if age < 6:
-    print(f"osv_scan: build-image: the newest is {age:.1f} days old; it fails this scan from 6 days")
+print(f"osv_scan: build-image: the newer image fixes {len(fixed)} accepted: {' '.join(fixed)}")
+try:
+    age = (datetime.now(timezone.utc) - datetime.fromisoformat(created.replace("Z", "+00:00"))).total_seconds() / 86400
+except ValueError:
+    sys.exit("osv_scan: build-image: FAILED, the newer image has no date (org.opencontainers.image.created)")
+if age < 9:
+    print(f"osv_scan: build-image: it is {age:.1f} days old; it fails this scan from 9 days")
     sys.exit(0)
-sys.exit(f"osv_scan: build-image: FAILED, the fixes are {age:.0f} days old and the scheduled rebuild hasn't taken them: "
-         f"run tools/build_image.sh --update --publish, check the build is byte-identical, and remove the fixed ids "
-         f"from {accepted_file}")
+sys.exit(f"osv_scan: build-image: FAILED, take the newer image ({age:.0f} days old), check the build is "
+         f"byte-identical, and remove the fixed ids from {accepted_file}")
 PY
             fi
-            # Accepted ids the pinned image no longer has: reported, and with OSV_PRUNE_ACCEPTED=1 (the build image
-            # job) removed from the list.
-            python3 -I - tools/osv-build-image.toml build/osv/build-image-all.json "${OSV_PRUNE_ACCEPTED:-0}" <<'PY' || fail=1
+            python3 -I - tools/osv-build-image.toml build/osv/build-image-all.json <<'PY'
 import json, re, sys
-path, report, prune = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
-text = open(path).read()
-accepted = re.findall(r'^id = "([^"]+)"', text, re.M)
-try:
-    results = json.load(open(report)).get("results") or []
+accepted = re.findall(r'^id = "([^"]+)"', open(sys.argv[1]).read(), re.M)
+try:                                                  # accepted ids the pinned image no longer has: report only
+    results = json.load(open(sys.argv[2])).get("results") or []
 except (OSError, ValueError):
-    sys.exit(0)                                       # (no report: the scan above has already failed)
-if not any(r["packages"] for r in results):
-    sys.exit(0)                                       # (nothing scanned: nothing can be called fixed)
+    sys.exit(0)
 have = {v["id"] for r in results for p in r["packages"] for v in p.get("vulnerabilities", [])}
 gone = [i for i in accepted if i not in have]
-if not gone:
-    sys.exit(0)
-if not prune:
-    print(f"osv_scan: build-image: {len(gone)} accepted ids no longer found, can go from {path}: {' '.join(gone)}")
-    sys.exit(0)
-for i in gone:
-    text, n = re.subn(r'\[\[IgnoredVulns\]\]\nid = "' + re.escape(i) + r'"\n(?:[a-zA-Z]+ = .*\n)*\n?', "", text)
-    if n != 1:
-        sys.exit(f"osv_scan: build-image: FAILED, couldn't remove {i} from {path}")
-open(path, "w").write(text.rstrip("\n") + "\n")
-print(f"osv_scan: build-image: {len(gone)} accepted ids no longer found, removed from {path}: {' '.join(gone)}")
+if have and gone:
+    print(f"osv_scan: build-image: {len(gone)} accepted ids no longer found, can go from {sys.argv[1]}: {' '.join(gone)}")
 PY
         else skip build-image "no Docker"; fi ;;
     espeak)

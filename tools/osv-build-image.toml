@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # ESTAMPIE: known vulnerabilities accepted in the build image (tools/toolchain.lock build-image), for
-# tools/osv_scan.sh --config. Each is in a Wolfi package of the image (glibc, libgcc, libstdc++) with no fix in Wolfi
-# yet; tools/build_image.sh --update --publish takes the fix when Wolfi ships one (every five days, from
-# .github/workflows/build-image.yml). Chainguard's advisories (CGA-) name each CVE, often twice. Exposure: the
-# container has no network, no shell, no capabilities, a read-only root, and runs only JieLi's compiler on this
-# repository's sources. Every entry expires: after ignoreUntil the scan fails again, so each is re-checked.
+# tools/osv_scan.sh --config. The image is Wolfi's glibc, libstdc++ and libgcc_s (ghcr.io/ocean/fm1-firmware-build-image,
+# rebuilt every five days in github.com/ocean/fm1-firmware-build-image), and a finding goes here only when Wolfi has no
+# fix yet, as:
+#   [[IgnoredVulns]]
+#   id = "CGA-..."                   (Chainguard's advisory; it names the CVE, often under two ids)
+#   ignoreUntil = YYYY-MM-DD
+#   reason = "what it is, why the compiler never reaches it; offline, unprivileged compile-only container"
+# Exposure: the container has no network, no shell, no capabilities, a read-only root, and runs only JieLi's compiler
+# on this repository's sources. Every entry expires: after ignoreUntil the scan fails again, so each is re-checked.
+# None today: the pinned image has no known vulnerabilities.
