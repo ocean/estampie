@@ -26,7 +26,7 @@ audit = [
 # zxing-cpp reads the rendered screen, illumination and all, as a phone's camera would).
 qr = [
     "segno==1.6.6",
-    "zxing-cpp==3.2.0",
+    "zxing-cpp==3.2.0.post1",
 ]
 
 [tool.uv]
