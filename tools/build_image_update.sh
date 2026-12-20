@@ -97,9 +97,11 @@ if env $refenv sh -c "$BUILD" > build/update-native.log 2>&1; then
         fi
     else
         say "- **FAILED: the build in the new image** (build/update-image.log)."; fail=1
+        echo "--- the end of build/update-image.log:"; tail -25 build/update-image.log
     fi
 else
     say "- **FAILED: the reference build** $ref (build/update-native.log)."; fail=1
+    echo "--- the end of build/update-native.log:"; tail -25 build/update-native.log
 fi
 
 # 4. Everything scanned, the new image included.

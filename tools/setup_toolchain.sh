@@ -86,16 +86,20 @@ checkout() {
     if [ ! -d "$dest/.git" ] || [ "$(git -C "$dest" rev-parse HEAD)" != "$commit" ] ||
         { [ $# -gt 0 ] && [ "$(git -C "$dest" sparse-checkout list 2>/dev/null)" != "$(printf '%s\n' "$@")" ]; } ||
         { [ $# -gt 0 ] && [ "$(git -C "$dest" config --get remote.origin.partialclonefilter)" != blob:none ]; }; then
-        rm -rf "$dest"
-        if [ $# -eq 0 ]; then
-            git clone --quiet --no-recurse-submodules --depth 50 --no-checkout --branch "$ref" "$url" "$dest"
-        else
-            git clone --quiet --no-recurse-submodules --depth 50 --no-checkout --filter=blob:none --branch "$ref" \
-                "$url" "$dest"
-            git -C "$dest" sparse-checkout set --no-cone "$@"
-        fi
-        git -C "$dest" -c advice.detachedHead=false checkout --quiet "$commit" 2>/dev/null \
-            || { rm -rf "$dest"; die "$url: $ref doesn't reach the pinned commit $commit"; }
+        # Up to three tries, 15 and 30 s apart: a host such as Gitee (the AC79 SDK) drops connections now and then, and
+        # a clone cut short reaches no commit. A real mismatch fails all three.
+        tries=0
+        until rm -rf "$dest" && if [ $# -eq 0 ]; then
+                  git clone --quiet --no-recurse-submodules --depth 50 --no-checkout --branch "$ref" "$url" "$dest"
+              else
+                  git clone --quiet --no-recurse-submodules --depth 50 --no-checkout --filter=blob:none --branch "$ref" \
+                      "$url" "$dest" && git -C "$dest" sparse-checkout set --no-cone "$@"
+              fi && git -C "$dest" -c advice.detachedHead=false checkout --quiet "$commit" 2>/dev/null; do
+            tries=$((tries + 1))
+            [ $tries -lt 3 ] || { rm -rf "$dest"; die "$url: $ref doesn't reach the pinned commit $commit (three tries)"; }
+            echo "setup_toolchain: $url: try $tries failed; again in $((tries * 15)) s" >&2
+            sleep $((tries * 15))
+        done
     fi
     [ "$(git -C "$dest" rev-parse HEAD)" = "$commit" ] || die "$dest: not at $commit"
 }
