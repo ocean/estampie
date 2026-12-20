@@ -95,7 +95,7 @@ reads the FM-1's screen aloud, or hands it to the computer's own screen reader.
 Read [docs/SECURITY.md](docs/SECURITY.md). In short:
 
 - **Pin by content.** Every download is pinned by SHA-256 or commit in `tools/toolchain.lock`, every Python package by hash in `uv.lock`, every GitHub Action by commit, every container by digest. Never `curl | tar`, a floating tag, or "latest".
-- **Verify the publisher** where it signs before pinning: minisign for Zig, `gh attestation verify` for uv, and so on. Then wait out a cooldown: nothing less than about two weeks old (uv's `exclude-newer`, Dependabot's `cooldown`).
+- **Verify the publisher** where it signs before pinning: minisign for Zig, `gh attestation verify` for uv, and so on. Then wait out a cooldown: nothing less than a week old (uv's `exclude-newer`, Dependabot's `cooldown`), unless it is a security release.
 - **Scan everything.** `tools/osv_scan.sh` scans uv.lock, Node, the hardware emulator, the build container and eSpeak NG. Workflows are linted with zizmor (`uv run --group audit zizmor .github/workflows`). Both run in CI (`.github/workflows/supply-chain.yml`). Use osv-scanner on any new Docker image, package or tool before using it.
 
 ## Releasing
