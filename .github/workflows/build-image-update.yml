@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# ESTAMPIE: the build image kept current. Every day (and by hand), tools/build_image_update.sh looks for a newer
+# ghcr.io/ocean/fm1-firmware-build-image:wolfi. When there is one, it checks the image's signature and provenance,
+# takes the accepted findings recorded with it, builds the firmware natively and in the new image and compares the
+# bytes, and scans everything. Then this pushes the new pin to the build-image-update branch and opens a pull request
+# (or updates the open one) with the results, for Drew to merge. A pull request opened with this workflow's token starts
+# no other workflow, so the checks above are run here; a failed check still opens it, marked, and fails this run.
+name: build image update
+
+on:
+  schedule:
+    - cron: "47 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: A newer build image, checked
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write        # (the build-image-update branch)
+      pull-requests: write   # (its pull request)
+    # bash with pipefail: a failure piped into tee must still fail its step.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Every action pinned to a commit (a tag can be moved), its version in the comment.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d   # v10.4.0
+
+      - name: The pinned toolchain, SDK files and scanner (checked against tools/toolchain.lock)
+        run: UV_SYNC_ARGS="--no-default-groups --group qr" tools/setup_toolchain.sh --only uv,jieli,ac79-sdk,python,osv-scanner,fm1-reader
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab   # v4.1.4
+
+      - name: A newer image, and the checks
+        id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          BUILD="./build.sh" OUTPUTS="build/estampie.fwsc build/estampie.bin build/loader/ota.bin" tools/build_image_update.sh
+          rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          [ $rc = 0 ] || [ $rc = 1 ] || [ $rc = 3 ]
+
+      - name: The branch and its pull request
+        if: steps.update.outputs.rc == '0' || steps.update.outputs.rc == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RC: ${{ steps.update.outputs.rc }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          BRANCH=build-image-update
+          TITLE="The build image: the newest fm1-firmware-build-image"
+          [ "$RC" = 0 ] || TITLE="$TITLE (a check failed)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add tools/toolchain.lock tools/osv-build-image.toml
+          { echo "The build image: the newest fm1-firmware-build-image"; echo; cat build/build-image-update.md; } \
+            > "$RUNNER_TEMP/message.txt"
+          git commit -q -F "$RUNNER_TEMP/message.txt"
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" push -f origin "$BRANCH"
+          printf '\nFrom the build image update: %s\n' "$RUN" >> build/build-image-update.md
+          if [ -n "$(gh pr list -R "$REPO" --head "$BRANCH" --state open --json number -q '.[].number')" ]; then
+            gh pr edit "$BRANCH" -R "$REPO" --title "$TITLE" --body-file build/build-image-update.md
+          else
+            gh pr create -R "$REPO" --head "$BRANCH" --base main --title "$TITLE" --body-file build/build-image-update.md
+          fi
+          [ "$RC" = 0 ]
