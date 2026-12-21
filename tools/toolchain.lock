@@ -36,4 +36,4 @@ fm1-reader     git           main                           2f49d91c142b1304fc56
 # Wolfi's glibc, libstdc++ and libgcc_s and nothing else (no shell, no package manager), built with apko, rebuilt every
 # five days and signed (cosign, SLSA provenance, SBOM) in github.com/ocean/fm1-firmware-build-image, whose
 # tools/verify.sh checks them; anyone can rebuild it byte for byte there.
-build-image    linux-amd64   wolfi                          d889254d6b1989364dcab293853179243725fac8852d201016f3c08075c5bcfe  ghcr.io/ocean/fm1-firmware-build-image:wolfi
+build-image    linux-amd64   wolfi                          0b3867d8508bb05b4b0fb30259aa7f56a89af8bd90631c79bea1caff7792b3ae  ghcr.io/ocean/fm1-firmware-build-image:wolfi

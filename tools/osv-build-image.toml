@@ -1,12 +1,24 @@
-# SPDX-License-Identifier: GPL-3.0-only
-# ESTAMPIE: known vulnerabilities accepted in the build image (tools/toolchain.lock build-image), for
-# tools/osv_scan.sh --config. The image is Wolfi's glibc, libstdc++ and libgcc_s (ghcr.io/ocean/fm1-firmware-build-image,
-# rebuilt every five days in github.com/ocean/fm1-firmware-build-image), and a finding goes here only when Wolfi has no
-# fix yet, as:
-#   [[IgnoredVulns]]
-#   id = "CGA-..."                   (Chainguard's advisory; it names the CVE, often under two ids)
-#   ignoreUntil = YYYY-MM-DD
-#   reason = "what it is, why the compiler never reaches it; offline, unprivileged compile-only container"
-# Exposure: the container has no network, no shell, no capabilities, a read-only root, and runs only JieLi's compiler
-# on this repository's sources. Every entry expires: after ignoreUntil the scan fails again, so each is re-checked.
-# None today: the pinned image has no known vulnerabilities.
+# Known vulnerabilities accepted in the build image (tools/toolchain.lock build-image), for tools/osv_scan.sh
+# --config: ocean/fm1-firmware-build-image's images/wolfi/accepted.toml as recorded with this image (its commit d34eaab04252),
+# copied by tools/build_image_update.sh, so the image's findings are decided once there, for every firmware.
+# Exposure: no network, no shell, no capabilities, a read-only root; JieLi's compiler on this repository's sources.
+
+[[IgnoredVulns]]
+id = "CGA-6m32-3xmq-q2fw"
+ignoreUntil = 2027-02-15
+reason = "glibc CVE-2026-145112 (regcomp / regexec read freed memory and free a block twice when an allocation fails part-way through compiling or matching): no fix in Wolfi yet (advisory of 2026-12-17); reached only by a process out of memory, and JieLi's tools run far inside theirs; offline, unprivileged compile-only container"
+
+[[IgnoredVulns]]
+id = "CGA-xhm5-5mwj-gpg9"
+ignoreUntil = 2027-02-15
+reason = "glibc CVE-2026-145112 (regcomp / regexec read freed memory and free a block twice when an allocation fails part-way through compiling or matching): no fix in Wolfi yet (advisory of 2026-12-17); reached only by a process out of memory, and JieLi's tools run far inside theirs; offline, unprivileged compile-only container"
+
+[[IgnoredVulns]]
+id = "CGA-w692-fvpv-j2jv"
+ignoreUntil = 2027-02-15
+reason = "glibc CVE-2026-146837 (catopen loads a message catalogue from a path in LANG): no fix in Wolfi yet (advisory of 2026-12-17); the container's environment is the build's own, never the sources', and JieLi's tools load no catalogues; offline, unprivileged compile-only container"
+
+[[IgnoredVulns]]
+id = "CGA-xmhc-x696-2775"
+ignoreUntil = 2027-02-15
+reason = "glibc CVE-2026-146837 (catopen loads a message catalogue from a path in LANG): no fix in Wolfi yet (advisory of 2026-12-17); the container's environment is the build's own, never the sources', and JieLi's tools load no catalogues; offline, unprivileged compile-only container"
