@@ -37,3 +37,7 @@ fm1-reader     git           main                           2f49d91c142b1304fc56
 # five days and signed (cosign, SLSA provenance, SBOM) in github.com/ocean/fm1-firmware-build-image, whose
 # tools/verify.sh checks them; anyone can rebuild it byte for byte there.
 build-image    linux-amd64   wolfi                          d889254d6b1989364dcab293853179243725fac8852d201016f3c08075c5bcfe  ghcr.io/ocean/fm1-firmware-build-image:wolfi
+# The open toolchain's image (ESTAMPIE_TOOLCHAIN=open, tools/build.py): pi32v2-llvm 23.1.7-3 (Julius Vitkauskas's
+# clang, ld.lld and LLVM's binary tools for pi32v2) and the AC79 SDK's three package files, for linux/amd64 and
+# linux/arm64, from the same repository, signed and checked the same way. sha256 is the multi-architecture index digest.
+build-image-llvm  linux       llvm                           589d6f334a03bdf94fdb0e128056bfb058439eb09e9f077979c53fbc1bb39b13  ghcr.io/ocean/fm1-firmware-build-image:llvm
