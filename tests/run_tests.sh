@@ -193,7 +193,7 @@
 # retain every unaffected golden / CPU / target entry. VERBOSE=1: every render.
 set -e
 cd "$(dirname "$0")/.."
-export AC79_SDK="${AC79_SDK:-$PWD/.toolchain/ac79-sdk}"   # ESTAMPIE: the SDK lives in the repo (tools/setup_toolchain.sh).
+export AC79_SDK="${AC79_SDK:-$PWD/build/ac79-sdk}"   # ESTAMPIE: the SDK's package files, copied from the build image.
 [ -x .venv/bin/python3 ] && export PATH="$PWD/.venv/bin:$PATH"   # ESTAMPIE: the uv-locked Python (uv sync --frozen).
 [ -x .toolchain/node/bin/node ] && export PATH="$PWD/.toolchain/node/bin:$PATH"   # ESTAMPIE: the pinned Node.
 OUT=build/host

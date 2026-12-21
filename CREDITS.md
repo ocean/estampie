@@ -30,6 +30,11 @@ thanks the work below; each keeps its own licence (see [LICENSE](LICENSE), [LICE
 - The ESTAMPIE scene's dance, *La Quinte Estampie Real* (Paris, BnF fr. 844, c. 1300): transcribed from Pierre Aubry's
   edition, *Estampies et danses royales* (Paris, 1907; public domain, [Internet Archive](https://archive.org/details/estampiesetdans01aubrgoog)),
   its puncta I and II checked against [Andy Hornby](http://www.andyhornby.net/)'s ABC
+- The compiler: [pi32v2-llvm](https://github.com/jvitkauskas/pi32v2-llvm) by [jvitkauskas](https://github.com/jvitkauskas)
+  (Julius Vitkauskas; LLVM's licence, Apache-2.0 with LLVM exceptions), the open clang and ld.lld for the FM-1's CPU,
+  run from [fm1-firmware-build-image](https://github.com/ocean/fm1-firmware-build-image); llvm-objdump's text read as
+  JieLi's with `open_dis` from [fm1-base](https://github.com/charlesvestal/fm1-base) by
+  [charlesvestal](https://github.com/charlesvestal) (MPL-2.0, `tools/open_dis.py`)
 - Package format and boot files: [JieLi AC79 SDK](https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK) ([Apache-2.0](LICENSES/Apache-2.0.txt); three of its files are in every package, none in this tree)
 - Contributions: [keremimo](https://github.com/keremimo) (white-key scales, #2), [ChanceTheMaker](https://github.com/ChanceTheMaker)
   (TRS MIDI, bend, sustain and clock, palettes, favourites, editor display settings: #8, #10, #11, #12),

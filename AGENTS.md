@@ -66,13 +66,17 @@ tests/run_tests.sh                # every host test (four lanes in parallel), ab
 tools/release.sh X.Y.Z            # a whole release, here: build/dist/ (see Releasing)
 ```
 
-- **Everything lives in the repo.** The JieLi toolchain is a closed Linux x86-64 binary. On macOS it runs in a
-  pinned Docker container (Wolfi's glibc and C++ runtime: `ghcr.io/ocean/fm1-firmware-build-image`) with no network,
-  so Docker must be running. On Linux x86-64 it runs natively.
+- **Everything lives in the repo, or in one pinned image.** The firmware is compiled with Julius Vitkauskas's open
+  [pi32v2-llvm](https://github.com/jvitkauskas/pi32v2-llvm), in the pinned `ghcr.io/ocean/fm1-firmware-build-image:llvm`
+  (which also holds the AC79 SDK's three package files), natively on x86-64 and arm64, with no network, so Docker must
+  be running. Nothing comes from JieLi or Gitee. Until 22 December 2026 it was JieLi's closed clang 4.0.1: a new
+  compiler changes the code's timing, so watch the CPU load (MENU > SYSTEM) under heavy use, and a pi32v2-llvm update
+  (the daily update job says so in its pull request) is tried on an FM-1 before it is merged.
 - **Budgets** (each build prints them, and fails past them):
   - **Flash:** the app slot is 581,564 B, and a build that leaves less than 16 KiB spare fails. At 0.3.1 the image is 547,568 B, about 34 KB spare. Pixel fonts cost about half what anti-aliased ones do.
   - **RAM:** `.data` + `.bss` 61,332 of 73,728 B. The `.pool` section, 334,488 of 368,640 B, is where large, zero-initialised, main-loop-only state goes.
-  - **ISR cost:** `tests/target_budget.py` holds the interrupt handlers to their cycle budgets (e.g. the scan tick, `fm1_timer5_irq`). Keep work out of interrupts: no loops, no 64-bit maths, no text.
+  - **ISR cost:** `tests/target_budget.py` holds the interrupt handlers to their static cost budgets (of pi32v2-llvm's
+    code since 22 December 2026; llvm-objdump's text is read as JieLi's objdump's, `tools/open_dis.py`) (e.g. the scan tick, `fm1_timer5_irq`). Keep work out of interrupts: no loops, no 64-bit maths, no text.
 - **Known test failure:** `REVERB TYPE` (the HALL reverb's cost check) fails on Apple Silicon only. It passes in CI
   (Linux). Every other test must pass.
 - **The simulator.** `tests/estampie_host.c` runs the emulator's firmware natively from a script (`press`, `turn`,

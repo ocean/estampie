@@ -3,8 +3,8 @@
 # ESTAMPIE: fetch everything the build needs into the repo, so nothing is installed in $HOME, and nothing runs that
 # isn't pinned. Every download is checked against tools/toolchain.lock (SHA-256 for files, the commit for git) before
 # it is unpacked; a mismatch stops the script. docs/SECURITY.md has the reasoning.
-#   .toolchain/jieli       JieLi's Linux toolchain (clang 4.0.1 for pi32v2), run in Docker on macOS (tools/build.py)
-#   .toolchain/ac79-sdk    the JieLi AC79 SDK (three of its files go into every package)
+# The firmware's compiler (pi32v2-llvm) and the SDK's three package files are in the build image, which Docker pulls
+# by digest when tools/build.py first runs (tools/toolchain.lock build-image): nothing here comes from JieLi or Gitee.
 #   .toolchain/node        Node, the binary only (no npm, npx or corepack), for the web tests
 #   .toolchain/zig         Zig, whose zig cc builds the browser emulator (web/emu/); its cache in .toolchain/zig-cache
 #   .toolchain/bin         osv-scanner (tools/osv_scan.sh)
@@ -14,11 +14,11 @@
 #                          page's screen reader: web/emu/build.sh; tools/speak_audit.sh)
 #   .toolchain/emulators   with --hw: the pi32v2 hardware emulator for tools/hw_check.sh (needs cargo)
 # A step is skipped when its folder already holds the pinned version; change a pin and run it again to update.
-# --only takes a comma-separated list of steps (uv, jieli, ac79-sdk, node, python, zig, osv-scanner, fm1-reader, hw): CI fetches
+# --only takes a comma-separated list of steps (uv, node, python, zig, osv-scanner, fm1-reader, hw): CI fetches
 # just what a job needs through the same checks.
 #   tools/setup_toolchain.sh [--hw] [--only STEP,...]
 set -eu
-STEPS=jieli,ac79-sdk,node,python,zig,osv-scanner,fm1-reader
+STEPS=node,python,zig,osv-scanner,fm1-reader
 USAGE="usage: tools/setup_toolchain.sh [--hw] [--only STEP,...]"
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -86,7 +86,7 @@ checkout() {
     if [ ! -d "$dest/.git" ] || [ "$(git -C "$dest" rev-parse HEAD)" != "$commit" ] ||
         { [ $# -gt 0 ] && [ "$(git -C "$dest" sparse-checkout list 2>/dev/null)" != "$(printf '%s\n' "$@")" ]; } ||
         { [ $# -gt 0 ] && [ "$(git -C "$dest" config --get remote.origin.partialclonefilter)" != blob:none ]; }; then
-        # Up to three tries, 15 and 30 s apart: a host such as Gitee (the AC79 SDK) drops connections now and then, and
+        # Up to three tries, 15 and 30 s apart: a host drops a connection now and then (Gitee did, for the AC79 SDK), and
         # a clone cut short reaches no commit. A real mismatch fails all three.
         tries=0
         until rm -rf "$dest" && if [ $# -eq 0 ]; then
@@ -103,26 +103,6 @@ checkout() {
     fi
     [ "$(git -C "$dest" rev-parse HEAD)" = "$commit" ] || die "$dest: not at $commit"
 }
-
-# JieLi toolchain.
-if want jieli; then
-    set -- $(pin jieli)
-    if ! current $TC/jieli "$2"; then
-        file=$(fetch "$3" "$2") || exit 1
-        unpack "$file" $TC/jieli "$2"
-        ln -sfn "jieli-linux-toolchains-$1" $TC/jieli/toolchain
-    fi
-    [ -x $TC/jieli/toolchain/pi32v2/bin/clang ] || die "$TC/jieli/toolchain: no pi32v2/bin/clang"
-fi
-
-# AC79 SDK.
-if want ac79-sdk; then
-    set -- $(pin ac79-sdk)
-    # Only the three files a package takes (tools/build.py SDK_SHA256). The SDK's Windows tools (its JTAG debug server,
-    # make, isd_download ..) are never used here, and antivirus flags some of them as potentially unwanted.
-    checkout $TC/ac79-sdk "$1" "$2" "$3" /cpu/wl82/tools/uboot.boot /cpu/wl82/tools/cfg_tool.bin \
-        /cpu/wl82/tools/cfg/eq_cfg_hw.bin
-fi
 
 # Node: the web page and browser emulator tests run on it. npm, npx and corepack are deleted: nothing here installs
 # packages with them, and npm's own bundled dependencies are where most of a Node release's known vulnerabilities are.

@@ -39,9 +39,11 @@ FUNCS = ["analog_render", "digital_render", "digital_render_legacy", "digital_re
 # built only with FELUCCA_FM4=1 (DIGITAL, src/eng_digital.c; not in the default build, so not in BUDGET): absent,
 # they are skipped; present, checked against these (their budget lines until the engine was retired in 1.0)
 OPTIONAL = {"digital_render": 12, "digital_render_legacy": 333, "digital_render_custom": 558,
-            "uac_tap48": 504,           # (absent from a FELUCCA_UAC_48K=0 or FELUCCA_UAC=0 build)
+            "uac_tap48": 595,           # (absent from a FELUCCA_UAC_48K=0 or FELUCCA_UAC=0 build; pi32v2-llvm's)
             "slice_render": 453, "slc_rev": 120,   # (absent without FELUCCA_SLICE=1: ESTAMPIE's default)
-            "mix_part": 2800}           # (FELUCCA_CPU2=1, the default since 1.6.1: out of line, either core may run it)
+            "mix_part": 534}            # (FELUCCA_CPU2=1, the default since 1.6.1: out of line, either core may run it;
+                                        # pi32v2-llvm's. The others here, and ONE_CORE, are still JieLi clang 4.0.1's,
+                                        # from before 22 December 2026: re-measure one when a build has it again)
 # a FELUCCA_CPU2=0 build (no mix_part: inlined into the audio ISR, as 1.6) has the one-core ISR, checked against this
 ONE_CORE = {"fm1_alnk0_irq": 37502}
 TOL = 0.10                      # exact (no noise): small edits pass, a grown render loop does not

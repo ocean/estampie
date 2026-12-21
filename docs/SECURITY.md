@@ -14,8 +14,9 @@ specific to this firmware.
    package against the hashes in `uv.lock`, every GitHub Action by commit, the container by digest.
 2. **Verify the publisher where it signs.** Zig's releases are minisign-signed (`tools/minisign_verify.py` checks
    them without installing minisign), Node's checksums are GPG-signed by its releasers, and osv-scanner publishes
-   SHA-256 sums and SLSA provenance. Where a project signs nothing (JieLi), the pin records what was fetched and
-   checked the first time (trust on first use), and any later change is refused.
+   SHA-256 sums and SLSA provenance. Where a project signs nothing (pi32v2-llvm's releases), the pin records what was
+   fetched and checked the first time (trust on first use), against both the release's sums and GitHub's own record,
+   and any later change is refused.
 3. **Wait before trusting something new.** Hijacked releases are usually found and pulled within days. uv won't lock a
    Python package less than 7 days old (`exclude-newer = "7 days"` in `pyproject.toml`); Dependabot waits 7 days too.
 4. **Install less.** The less that's installed, the less can go wrong. The browser emulator was first built with
@@ -23,10 +24,10 @@ specific to this firmware.
    vulnerabilities between them, and emsdk checks no hashes. It is now built with `zig cc`: one signed archive with
    no package dependencies, which compiles the C library it needs from the source it ships. The output is tested
    bit for bit against the native build. Node remains only to run the web tests, without npm.
-5. **Contain what you can't inspect.** JieLi's compiler is a closed-source Linux binary. On macOS it runs in a
-   minimal container (Wolfi's glibc and C++ runtime: no shell, no package manager), as you rather than root, with no
-   network, no capabilities, no privilege escalation, a read-only root, a process limit and the sources mounted read-only. Only `build/` is
-   writable.
+5. **Contain the compiler.** pi32v2-llvm is open, but its releases are one person's unsigned builds. It runs only in a
+   minimal container (its static binaries on Wolfi's base layout: no shell, no package manager), as you rather than
+   root, with no network, no capabilities, no privilege escalation, a read-only root, a process limit and the sources
+   mounted read-only. Only `build/` is writable. Until 22 December 2026 the compiler was JieLi's closed clang 4.0.1.
 6. **Scan continuously, the same way everywhere.** `tools/osv_scan.sh` checks everything against the OSV database.
    CI runs the same script on every push and weekly, so a vulnerability published after a dependency was locked still
    turns up.
@@ -37,10 +38,8 @@ specific to this firmware.
 
 | Component | Pinned in | Verified by | Contained by | Scanned by |
 | --- | --- | --- | --- | --- |
-| JieLi toolchain (clang 4.0.1, pi32v2) | `tools/toolchain.lock` | SHA-256 (first use) | build container, offline, read-only | closed source: not scannable |
-| AC79 SDK (3 files used) | `tools/toolchain.lock` | git commit | data only (not run) | – |
 | Felucca-Engines (5 engines, MIT) | `firmware/engines/VENDORED.md` | git commit; copied into the repository (not a submodule), so every built line is reviewed in git | compiled into the firmware | source only: no package dependencies |
-| Build container `fm1-firmware-build-image` (Wolfi packages, built with apko) | `tools/toolchain.lock` | image digest; its cosign signature, SLSA provenance and SBOM (fm1-firmware-build-image's `tools/verify.sh`), and it rebuilds byte for byte there | see above | `osv_scan.sh build-image` |
+| Build image `fm1-firmware-build-image:llvm`: pi32v2-llvm (the compiler), the AC79 SDK's 3 package files (data, not run), Wolfi's base layout | `tools/toolchain.lock` | image digest; its cosign signature, SLSA provenance and SBOM (fm1-firmware-build-image's `tools/verify.sh`), and it rebuilds byte for byte there, where each pi32v2-llvm release is taken by hand, a week old, by SHA-256 | see above | `osv_scan.sh build-image` (its Wolfi packages; not inside the static LLVM binaries) |
 | Python 3.14 and packages | `uv.lock` | SHA-256 per file (uv) | `.venv` in the repo | `osv_scan.sh python` |
 | Node (binary only, for the tests) | `tools/toolchain.lock` | SHA-256 from GPG-signed `SHASUMS256.txt` | npm, npx and corepack deleted | `osv_scan.sh node` (Node security releases) |
 | Zig 0.17.0 (`zig cc` to WebAssembly) | `tools/toolchain.lock` | SHA-256, taken after checking its minisign signature | – | no package dependencies |
@@ -88,13 +87,12 @@ Do it in a commit of its own, so the change is easy to review.
   `tools/minisign_verify.py RWSGOq2NVecA2UPNdBUZykf1CCb147pkmdtYxgb3Ti+JO/wCYvhbAb/U FILE`, comparing that key with
   the one on ziglang.org/download. Then record the hashes, run `tools/setup_toolchain.sh` and `tests/run_tests.sh`. The
   browser emulator test must still match the native build bit for bit.
-- **Build container:** [fm1-firmware-build-image](https://github.com/ocean/fm1-firmware-build-image) rebuilds it every
-  five days and records each in its `images.lock`. Check the new digest with its `tools/verify.sh`, copy it into
-  `tools/toolchain.lock`, rebuild, and compare the hashes of `build/estampie.bin` and `build/loader/ota.bin`: a new
-  image should not change the firmware. Then look through `tools/osv-build-image.toml` and delete entries whose fix is
-  now in the image.
-- **JieLi toolchain or SDK:** download, record the hash or commit, rebuild, and run the host tests and
-  `tools/hw_check.sh` before trying the result on hardware.
+- **Build image:** [fm1-firmware-build-image](https://github.com/ocean/fm1-firmware-build-image) rebuilds it every
+  five days and records each in its `images.lock`. `.github/workflows/build-image-update.yml` checks for a newer one
+  every day (`tools/build_image_update.sh`): its signature and provenance, its accepted findings, the scan, and the
+  firmware built in the old image and the new. With the same compiler the firmware must come out byte for byte the
+  same. With a new pi32v2-llvm it differs: the host tests must pass, and the pull request, marked "needs a hardware
+  test", is tried on an FM-1 before it is merged.
 
 ## Accepted findings
 
@@ -104,7 +102,8 @@ on this repository's sources and is thrown away after each file.
 
 The image used to be distroless's `cc-debian13`. Debian leaves many fixes for months, and its image carried 47 accepted
 findings in glibc, openssl and the gcc runtime. Wolfi, Chainguard's distribution, ships fixes within days, and the image
-holds only the three libraries the tools load, so openssl and zlib are gone too. It is ours, built with apko from a
+held only the three libraries JieLi's tools loaded, so openssl and zlib went too. Since 22 December 2026 it is the
+`:llvm` image, whose static compiler loads no libraries at all: Wolfi's base layout is all of Wolfi in it. It is ours, built with apko from a
 lock of package checksums, signed and published to GHCR from its own repository,
 [fm1-firmware-build-image](https://github.com/ocean/fm1-firmware-build-image), for any FM-1 firmware. Nobody else's
 free tier or retention policy decides whether it still pulls.
@@ -120,7 +119,7 @@ fm1-reader): four OSS-Fuzz crashes on malformed text, also due for review on 15 
 WebAssembly in the browser and only ever speaks the emulator's own screen text; nothing of it is in the firmware. Two
 are fixed in later eSpeak commits, so moving fm1-reader's eSpeak forward is the way to drop them.
 
-`JIELI_DOCKER_IMAGE` runs the build in another image, to try one before changing the `build-image` line.
+`ESTAMPIE_BUILD_IMAGE` runs the build in another image, to try one before changing the `build-image` line.
 
 ## On GitHub
 

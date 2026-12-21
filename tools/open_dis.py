@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Charles Vestal
 # ESTAMPIE: fm1-base's open_dis (github.com/charlesvestal/fm1-base, tools/build.py, commit 290bd39), copied unchanged
 # but for this header, under the MPL-2.0 (this file only; the rest of ESTAMPIE is GPL-3.0). tools/build.py runs it on
-# pi32v2-llvm's llvm-objdump output with ESTAMPIE_TOOLCHAIN=open, so the checks that read JieLi's objdump text
+# pi32v2-llvm's llvm-objdump output, so the checks that read JieLi's objdump text
 # (build.py's check, tests/target_budget.py) read the open toolchain's the same way.
 import re
 

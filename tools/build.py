@@ -10,19 +10,16 @@ estampie.fwsc (package). A release build (--release X.Y) writes estampie-X.Y.fws
 release-X.Y/ with the package, the app, SHA256SUMS, the sample attribution and the licence files.
 See BUILDING.md for the toolchain and the SDK.
 
-The JieLi toolchain is Linux x86-64 only. JIELI_TOOLCHAIN points at it; on
-macOS (or with JIELI_DOCKER=1) each tool runs in a linux/amd64 container.
-
-ESTAMPIE: ESTAMPIE_TOOLCHAIN=open builds with the open toolchain instead, Julius Vitkauskas's pi32v2-llvm (clang,
-ld.lld, llvm-objcopy, llvm-objdump), every tool in the :llvm build image (build-image-llvm in tools/toolchain.lock),
-natively on x86-64 and arm64, with no network. The image carries the AC79 SDK's three package files too, so neither
-JIELI_TOOLCHAIN nor the SDK is needed. llvm-objdump's text is rewritten as JieLi's objdump's (tools/open_dis.py,
-Charles Vestal's) for the checks that read it.
+ESTAMPIE: built with the open toolchain, Julius Vitkauskas's pi32v2-llvm (clang, ld.lld, llvm-objcopy, llvm-objdump),
+every tool in the :llvm build image (build-image in tools/toolchain.lock), natively on x86-64 and arm64, with no
+network. The image carries the AC79 SDK's three package files too (copied to build/ac79-sdk), so nothing comes from
+JieLi or Gitee. llvm-objdump's text is rewritten as JieLi's objdump's (tools/open_dis.py, Charles Vestal's) for the
+checks that read it. Docker must be running.
+Until 22 December 2026 ESTAMPIE was built with JieLi's closed toolchain (clang 4.0.1), in a linux/amd64 container.
 """
 import argparse
 import hashlib
 import os
-import platform
 import re
 import shutil
 import struct
@@ -46,25 +43,18 @@ APP_SLOT = fm1pkg_make.APP_SLOT
 SLOT_SPARE = int(os.environ.get("FELUCCA_SPARE_MIN", 16384))   # the least app-slot room a build may leave
 LOADER_LOAD = 0x01C0A800
 LOADER_NAME = b"usb_hid_ota.bin"    # the file name the SPL looks for
-# ESTAMPIE: the JieLi tools need only glibc, libstdc++ and libgcc (ldd), so they run in an image of just those, from
-# Wolfi (github.com/ocean/fm1-firmware-build-image): no shell, no package manager, and fixes within days
-# (docs/SECURITY.md). Pinned by digest (a tag can be moved) in tools/toolchain.lock, beside every other pin;
-# JIELI_DOCKER_IMAGE overrides it.
-def locked_image(name="build-image"):
+# ESTAMPIE: the build image, pinned by its multi-architecture digest (a tag can be moved) in tools/toolchain.lock,
+# beside every other pin, so each machine runs its own architecture; ESTAMPIE_BUILD_IMAGE overrides it (a local build
+# of it, or the old pin, for tools/build_image_update.sh).
+def locked_image():
     for line in (SRC / "tools" / "toolchain.lock").read_text().splitlines():
         f = line.split()
-        if f and f[0] == name:
+        if f and f[0] == "build-image":
             return f"{f[4]}@sha256:{f[3]}"
-    raise SystemExit(f"build: no {name} in tools/toolchain.lock")
+    raise SystemExit("build: no build-image in tools/toolchain.lock")
 
 
-# ESTAMPIE: the open toolchain (ESTAMPIE_TOOLCHAIN=open), in the :llvm image, by its multi-architecture digest;
-# ESTAMPIE_LLVM_IMAGE overrides it. JieLi's tool names -> the image's /opt/pi32v2-llvm/bin.
-OPEN = os.environ.get("ESTAMPIE_TOOLCHAIN", "jieli") == "open"
-OPEN_TOOLS = {"pi32v2/bin/clang": "clang", "pi32v2/bin/ld": "ld.lld", "common/bin/objcopy": "llvm-objcopy",
-              "common/bin/objdump": "llvm-objdump"}
-DOCKER_IMAGE = (os.environ.get("ESTAMPIE_LLVM_IMAGE") or locked_image("build-image-llvm") if OPEN else
-                os.environ.get("JIELI_DOCKER_IMAGE") or locked_image())
+DOCKER_IMAGE = os.environ.get("ESTAMPIE_BUILD_IMAGE") or locked_image()
 CFLAGS = ["-Os", "-ffunction-sections", "-fno-builtin", "-Wall", "-Wno-unused-function"]
 LINE = re.compile(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s*\t(.*)$")
 
@@ -89,38 +79,17 @@ VERSION = None                      # ESTAMPIE_VERSION for release builds (defau
 CPU2 = os.environ.get("FELUCCA_CPU2") != "0"
 
 
-def toolchain():
-    tc = os.environ.get("JIELI_TOOLCHAIN")
-    if not tc or not (Path(tc) / "pi32v2" / "bin" / "clang").exists():
-        raise SystemExit("JIELI_TOOLCHAIN must point at the JieLi Linux toolchain "
-                         "(the directory with pi32v2/ and common/; see tools/get_toolchain.sh)")
-    return Path(tc).resolve()
-
-
-def use_docker():
-    native = platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64")
-    return os.environ.get("JIELI_DOCKER", "0" if native else "1") == "1"
-
-
 def tc(tool, *args):
-    """run a toolchain binary (pi32v2/bin/..., common/bin/...) with cwd SRC; paths relative to SRC"""
+    """run one of the image's tools (/opt/pi32v2-llvm/bin) with cwd SRC; paths relative to SRC. "cc" is clang for
+    pi32v2. ESTAMPIE: as you, with no network, no capabilities, no privilege gain, a process limit and a read-only
+    root (a scratch /tmp); the sources are read-only, only build/ is writable"""
     rel = [str(Path(a).resolve().relative_to(SRC)) if isinstance(a, Path) else a for a in args]
-    if tool == "cc":                # the toolchain's cc wrapper needs python3; call clang directly
-        tool, rel = "pi32v2/bin/clang", ["-target", "pi32v2", *rel]
-    if OPEN:                        # (as below, but natively: no --platform, no toolchain of JieLi's mounted)
-        cmd = ["docker", "run", "--rm", "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-               "--pids-limit", "64", "--read-only", "--tmpfs", "/tmp", "--user", f"{os.getuid()}:{os.getgid()}",
-               "-v", f"{SRC}:/work:ro", "-v", f"{OUT}:/work/build", "-w", "/work", DOCKER_IMAGE,
-               f"/opt/pi32v2-llvm/bin/{OPEN_TOOLS[tool]}", *rel]
-    elif use_docker():
-        # ESTAMPIE: each tool as you, with no network, no capabilities, no privilege gain, a process limit and a
-        # read-only root (a scratch /tmp). The sources and the toolchain are read-only; only build/ is writable.
-        cmd = ["docker", "run", "--rm", "--platform", "linux/amd64", "--network", "none", "--cap-drop", "ALL",
-               "--security-opt", "no-new-privileges", "--pids-limit", "64", "--read-only", "--tmpfs", "/tmp",
-               "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{SRC}:/work:ro", "-v", f"{OUT}:/work/build",
-               "-v", f"{toolchain()}:/opt/jieli:ro", "-w", "/work", DOCKER_IMAGE, f"/opt/jieli/{tool}", *rel]
-    else:
-        cmd = [str(toolchain() / tool), *rel]
+    if tool == "cc":
+        tool, rel = "clang", ["-target", "pi32v2", *rel]
+    cmd = ["docker", "run", "--rm", "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+           "--pids-limit", "64", "--read-only", "--tmpfs", "/tmp", "--user", f"{os.getuid()}:{os.getgid()}",
+           "-v", f"{SRC}:/work:ro", "-v", f"{OUT}:/work/build", "-w", "/work", DOCKER_IMAGE,
+           f"/opt/pi32v2-llvm/bin/{tool}", *rel]
     r = subprocess.run(cmd, cwd=SRC, capture_output=True, text=True)
     if r.returncode:
         sys.stderr.write(r.stdout + r.stderr)
@@ -249,14 +218,13 @@ def build_loader():
     tc_all(("cc", "-c", src / "crt0_ldr.S", "-o", LDR / "crt0_ldr.o"),
            ("cc", *flags, "-c", src / "loader.c", "-o", LDR / "loader.o"))
     elf = LDR / "loader.elf"
-    tc("pi32v2/bin/ld", "--gc-sections", "-e", "_start", "-T", src / "loader.ld",
+    tc("ld.lld", "--gc-sections", "-e", "_start", "-T", src / "loader.ld",
        LDR / "crt0_ldr.o", LDR / "loader.o", "-o", elf)
-    _, dis, hdr, syms = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, LDR / "loader.bin"),
-                               ("common/bin/objdump", "-d", elf),
-                               ("common/bin/objdump", "-h", elf),
-                               ("common/bin/objdump", "-t", elf))
-    if OPEN:
-        dis = jump_tables(open_dis(dis, syms))
+    _, dis, hdr, syms = tc_all(("llvm-objcopy", "-O", "binary", "-j", ".text", elf, LDR / "loader.bin"),
+                               ("llvm-objdump", "-d", elf),
+                               ("llvm-objdump", "-h", elf),
+                               ("llvm-objdump", "-t", elf))
+    dis = jump_tables(open_dis(dis, syms))  # (JieLi's objdump's text, for the checks)
     (LDR / "loader.dis").write_text(dis)
     for ln in hdr.splitlines():     # the loader rewrites the flash: nothing may run from XIP
         p = ln.split()
@@ -327,24 +295,23 @@ def build_app():
         tc("cc", *[f for f in flags if not f.startswith(("-I", "-D", "-W"))], "-c",
            OUT / "estampie_size.ll", "-o", OUT / "estampie.o")
     elf = OUT / "estampie.elf"
-    # ESTAMPIE: JieLi's ld adds its runtime (__udivdi3 and the like) by itself; ld.lld, called directly, is given
-    # compiler-rt's builtins, wherever the image's clang says they are.
-    rtlib = [tc("cc", "-print-libgcc-file-name").strip()] if OPEN else []
-    tc("pi32v2/bin/ld", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
+    # ESTAMPIE: ld.lld, called directly, is given compiler-rt's builtins (__udivdi3 and the like), wherever the image's
+    # clang says they are (JieLi's ld added its runtime by itself).
+    rtlib = [tc("cc", "-print-libgcc-file-name").strip()]
+    tc("ld.lld", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
        *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "estampie.o", *rtlib, "-o", elf)
     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin"):
         (OUT / sect).unlink(missing_ok=True)
-    *_, syms, dis, rt = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),
-                               ("common/bin/objcopy", "-O", "binary", "-j", ".data", elf, OUT / "data.bin"),
-                               ("common/bin/objcopy", "-O", "binary", "-j", ".ram_text", elf, OUT / "ramtext.bin"),
-                               *([("common/bin/objcopy", "-O", "binary", "-j", ".c1_text", elf, OUT / "c1text.bin")]
+    *_, syms, dis, rt = tc_all(("llvm-objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),
+                               ("llvm-objcopy", "-O", "binary", "-j", ".data", elf, OUT / "data.bin"),
+                               ("llvm-objcopy", "-O", "binary", "-j", ".ram_text", elf, OUT / "ramtext.bin"),
+                               *([("llvm-objcopy", "-O", "binary", "-j", ".c1_text", elf, OUT / "c1text.bin")]
                                  if CPU2 else []),
-                               ("common/bin/objdump", "-t", elf),
-                               ("common/bin/objdump", "-d", elf),
-                               ("common/bin/objdump", "-d", "-j", ".ram_text", *(("-j", ".c1_text") if CPU2 else ()),
+                               ("llvm-objdump", "-t", elf),
+                               ("llvm-objdump", "-d", elf),
+                               ("llvm-objdump", "-d", "-j", ".ram_text", *(("-j", ".c1_text") if CPU2 else ()),
                                 elf))
-    if OPEN:                        # (JieLi's objdump's text, for the checks)
-        dis, rt = jump_tables(open_dis(dis, syms)), jump_tables(open_dis(rt, syms))
+    dis, rt = jump_tables(open_dis(dis, syms)), jump_tables(open_dis(rt, syms))   # (JieLi's objdump's text)
     (OUT / "estampie.dis").write_text(dis)
 
     def symv(name):
@@ -507,7 +474,6 @@ def main():
     global PRODUCT, VERSION
     ap = argparse.ArgumentParser()
     ap.add_argument("--release", metavar="X.Y", help="release build: identity FM-1_378NNN (RELEASES), version string X.Y")
-    ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     ap.add_argument("--gen-only", action="store_true",
                     help="GHOULBOX: only the generated headers (build/gen), no toolchain or SDK: the host tests (CI)")
     a = ap.parse_args()
@@ -528,7 +494,7 @@ def main():
         name = f"estampie-{a.release}.fwsc"
     if not (FW / "engines" / "src" / "felucca_engine.h").exists():
         raise SystemExit("firmware/engines/ is missing: Felucca-Engines is vendored there (see firmware/engines/VENDORED.md)")
-    fm1pkg_make.SDK = image_sdk() if OPEN else a.sdk
+    fm1pkg_make.SDK = image_sdk()
     for rel, sha in SDK_SHA256.items():          # fail early without the SDK
         if hashlib.sha256(fm1pkg_make.sdk_file(rel)).hexdigest() != sha:
             print(f"warning: SDK {rel} differs from AC79NN_SDK_V1.2.1; the package will not match the reference")

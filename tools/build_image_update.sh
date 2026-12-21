@@ -1,22 +1,28 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Drew Robinson
-# Move tools/toolchain.lock's build image to the newest ghcr.io/ocean/fm1-firmware-build-image:wolfi, if there is one,
+# Move tools/toolchain.lock's build image to the newest ghcr.io/ocean/fm1-firmware-build-image:llvm, if there is one,
 # and check the move, for .github/workflows/build-image-update.yml (which pushes a branch and opens a pull request):
 #   1. the newest image's cosign signature and SLSA provenance, from that repository's rebuild workflow on main;
-#   2. its accepted findings: that repository's images/wolfi/accepted.toml, as recorded with the image, becomes
+#   2. its accepted findings: that repository's images/llvm/accepted.toml, as recorded with the image, becomes
 #      tools/osv-build-image.toml (the image's findings are decided there, once, for every firmware);
-#   3. the firmware built in the new image, byte for byte the same as a reference build (BUILD, OUTPUTS below);
+#   3. the firmware built in the old image and in the new (BUILD, OUTPUTS below). With the same compiler (clang
+#      --version: only Wolfi's base changed) the two must be the same, byte for byte. With a new compiler (a new
+#      pi32v2-llvm) they will differ: the build and the host tests (TESTS) must pass, the text gives each file's size
+#      before and after, and the firmware must be tried on an FM-1 before merging;
 #   4. tools/osv_scan.sh on everything, the new image included.
 # Writes build/build-image-update.md, the pull request's text, and exits 0 when the move passed every check; 1 when
-# one failed (the text says which); 3 when the pin is already the newest image.
-#   BUILD="./build.sh" OUTPUTS="build/x.fwsc build/x.bin build/loader/ota.bin" tools/build_image_update.sh
+# one failed (the text says which); 3 when the pin is already the newest image; 4 when every check passed but the
+# compiler is new, so it needs a hardware test.
+#   BUILD="./build.sh" OUTPUTS="build/x.fwsc build/x.bin build/loader/ota.bin" TESTS="tests/run_tests.sh" \
+#       tools/build_image_update.sh
 set -u
 cd "$(dirname "$0")/.."
 REPO=ghcr.io/ocean/fm1-firmware-build-image
 SRC=ocean/fm1-firmware-build-image
 WORKFLOW="https://github.com/$SRC/.github/workflows/rebuild.yml@refs/heads/main"
 : "${BUILD:?BUILD: the build command}" "${OUTPUTS:?OUTPUTS: the files that must come out the same}"
+: "${TESTS:?TESTS: the host tests, for a new compiler}"
 mkdir -p build
 MD=build/build-image-update.md
 fail=0
@@ -24,13 +30,13 @@ say() { echo "$*"; echo "$*" >> "$MD"; }
 : > "$MD"
 
 old=$(awk '$1 == "build-image" { print $4 }' tools/toolchain.lock)
-new=$(docker buildx imagetools inspect "$REPO:wolfi" 2>/dev/null | awk '/^Digest:/ { sub("sha256:", "", $2); print $2; exit }')
-[ -n "$new" ] || { echo "build_image_update: couldn't read $REPO:wolfi"; exit 1; }
+new=$(docker buildx imagetools inspect "$REPO:llvm" 2>/dev/null | awk '/^Digest:/ { sub("sha256:", "", $2); print $2; exit }')
+[ -n "$new" ] || { echo "build_image_update: couldn't read $REPO:llvm"; exit 1; }
 if [ "$new" = "$old" ]; then
     echo "build_image_update: the pin is the newest image already ($REPO@sha256:$new)"
     exit 3
 fi
-say "The newest \`$REPO:wolfi\`, \`sha256:$new\`, in place of \`sha256:$old\`."
+say "The newest \`$REPO:llvm\`, \`sha256:$new\`, in place of \`sha256:$old\`."
 say ""
 
 # 1. Signed by the image repository's rebuild workflow on main, with its provenance.
@@ -57,51 +63,63 @@ PY
 commit=$(gh api "repos/$SRC/commits?path=images.lock&per_page=20" -q '.[].sha' 2>/dev/null | while read -r c; do
     gh api "repos/$SRC/contents/images.lock?ref=$c" -q .content 2>/dev/null | base64 -d | grep -q "sha256:$new" &&
         { echo "$c"; break; }; done)
-if [ -n "$commit" ] && gh api "repos/$SRC/contents/images/wolfi/accepted.toml?ref=$commit" -q .content 2>/dev/null |
+if [ -n "$commit" ] && gh api "repos/$SRC/contents/images/llvm/accepted.toml?ref=$commit" -q .content 2>/dev/null |
         base64 -d > build/accepted.upstream.toml && [ -s build/accepted.upstream.toml ]; then
     {
         sed -n '1p' tools/osv-build-image.toml
         echo "# Known vulnerabilities accepted in the build image (tools/toolchain.lock build-image), for tools/osv_scan.sh"
         echo "# --config: $SRC's images/wolfi/accepted.toml as recorded with this image (its commit ${commit%"${commit#????????????}"}),"
         echo "# copied by tools/build_image_update.sh, so the image's findings are decided once there, for every firmware."
-        echo "# Exposure: no network, no shell, no capabilities, a read-only root; JieLi's compiler on this repository's sources."
+        echo "# Exposure: no network, no shell, no capabilities, a read-only root; pi32v2-llvm on this repository's sources."
         grep -v '^#' build/accepted.upstream.toml
     } > tools/osv-build-image.toml
     n=$(grep -c '^id = ' tools/osv-build-image.toml)
-    say "- **Accepted findings:** $n, from $SRC's [accepted list](https://github.com/$SRC/blob/$commit/images/wolfi/accepted.toml) as recorded with this image."
+    say "- **Accepted findings:** $n, from $SRC's [accepted list](https://github.com/$SRC/blob/$commit/images/llvm/accepted.toml) as recorded with this image."
 else
     say "- **FAILED: no accepted list** found for this image in $SRC (the commit whose images.lock names it)."
     fail=1
 fi
 
-# 3. The firmware in the new image, against a reference build: native on Linux x86-64 (the tools run natively unless
-# JIELI_DOCKER=1), elsewhere in the old pinned image (JIELI_DOCKER_IMAGE; there is no native build on a Mac).
-mkdir -p build/native
-if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
-    ref="natively" refenv="JIELI_DOCKER=0"
-else
-    ref="in the old image" refenv="JIELI_DOCKER_IMAGE=$REPO@sha256:$old"
-fi
-if env $refenv sh -c "$BUILD" > build/update-native.log 2>&1; then
-    for f in $OUTPUTS; do mkdir -p "build/native/$(dirname "$f")"; cp "$f" "build/native/$f"; done
-    if JIELI_DOCKER=1 sh -c "$BUILD" > build/update-image.log 2>&1; then
+# 3. The firmware in the old image and in the new. The compiler each has: its clang --version.
+cc_version() { docker run --rm --network none "$REPO@sha256:$1" /opt/pi32v2-llvm/bin/clang --version 2>/dev/null | head -1; }
+old_cc=$(cc_version "$old") new_cc=$(cc_version "$new")
+newcc=0
+[ -n "$new_cc" ] && [ "$new_cc" = "$old_cc" ] || newcc=1
+mkdir -p build/old
+if ESTAMPIE_BUILD_IMAGE="$REPO@sha256:$old" sh -c "$BUILD" > build/update-old.log 2>&1; then
+    for f in $OUTPUTS; do mkdir -p "build/old/$(dirname "$f")"; cp "$f" "build/old/$f"; done
+    if sh -c "$BUILD" > build/update-image.log 2>&1; then
         same=1
         for f in $OUTPUTS; do
-            if cmp -s "build/native/$f" "$f"; then echo "same: $f"; else echo "DIFFERENT: $f"; same=0; fi
+            if cmp -s "build/old/$f" "$f"; then
+                echo "same: $f"
+            else
+                echo "different: $f, $(wc -c < "build/old/$f" | tr -d ' ') B before, $(wc -c < "$f" | tr -d ' ') B now"; same=0
+            fi
         done > build/update-compare.txt
         if [ $same = 1 ]; then
-            say "- **Byte for byte:** the firmware built $ref and in the new image is the same ($(echo $OUTPUTS | wc -w | tr -d ' ') files)."
-        else
-            say "- **FAILED: different bytes** $ref and in the new image:"; sed 's/^/  - /' build/update-compare.txt >> "$MD"
+            say "- **Byte for byte:** the firmware built in the old image and in the new is the same ($(echo $OUTPUTS | wc -w | tr -d ' ') files)."
+            newcc=0                                 # (a new compiler that changes nothing here needs no hardware test)
+        elif [ $newcc = 0 ]; then
+            say "- **FAILED: different bytes** with the same compiler ($new_cc):"; sed 's/^/  - /' build/update-compare.txt >> "$MD"
             fail=1
+        else
+            say "- **A new compiler:** \`$new_cc\`, in place of \`$old_cc\`. The firmware differs, as it will:"
+            sed 's/^/  - /' build/update-compare.txt >> "$MD"
+            if sh -c "$TESTS" > build/update-tests.log 2>&1; then
+                say "- **Host tests:** passed with the new firmware ($TESTS)."
+            else
+                say "- **FAILED: the host tests** ($TESTS, build/update-tests.log)."; fail=1
+                echo "--- the end of build/update-tests.log:"; tail -25 build/update-tests.log
+            fi
         fi
     else
         say "- **FAILED: the build in the new image** (build/update-image.log)."; fail=1
         echo "--- the end of build/update-image.log:"; tail -25 build/update-image.log
     fi
 else
-    say "- **FAILED: the reference build** $ref (build/update-native.log)."; fail=1
-    echo "--- the end of build/update-native.log:"; tail -25 build/update-native.log
+    say "- **FAILED: the build in the old image** (build/update-old.log)."; fail=1
+    echo "--- the end of build/update-old.log:"; tail -25 build/update-old.log
 fi
 
 # 4. Everything scanned, the new image included.
@@ -112,6 +130,13 @@ else
     fail=1
 fi
 say ""
-[ $fail = 0 ] && say "Every check passed: merge when you're happy." ||
+if [ $fail != 0 ]; then
     say "**A check failed:** look before merging (the run's log has the detail)."
-exit $fail
+    exit 1
+fi
+if [ $newcc = 1 ]; then
+    say "**Every check passed, but the compiler is new:** install this branch's firmware on an FM-1 and try it before merging."
+    exit 4
+fi
+say "Every check passed: merge when you're happy."
+exit 0

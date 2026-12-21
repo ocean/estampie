@@ -1,8 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
 # ESTAMPIE: the release build on GitHub's runner (.github/workflows/release.yml, through zvenson/fm1-build). The shared
-# workflow installs a JieLi toolchain and Python of its own; this uses ESTAMPIE's, pinned and checked in
-# tools/toolchain.lock (tools/setup_toolchain.sh), so the release is built exactly as it is here and anyone can
+# workflow installs a JieLi toolchain and Python of its own; this uses neither, but ESTAMPIE's Python and the :llvm
+# build image (pi32v2-llvm), pinned and checked in tools/toolchain.lock (tools/setup_toolchain.sh, tools/build.py), so the release is built exactly as it is here and anyone can
 # rebuild it byte for byte. Then tools/release.sh, which leaves the files to sign and release in build/dist/.
 #   tools/ci_release.sh REF     REF: the run's ref name (GITHUB_REF_NAME). A tag vX.Y.Z builds X.Y.Z, which must be
 #                               the firmware's own version (core.h); a branch (a dry run) builds the version core.h
@@ -17,8 +17,8 @@ case "$REF" in
     *)       VER=$HAS; echo "ci_release: $REF is not a version tag: a dry run of $VER (signed, not released)" ;;
 esac
 # (Python: the build's and the tests' packages; not the device group, whose MIDI library needs ALSA's headers)
-UV_SYNC_ARGS="--no-default-groups --group qr" tools/setup_toolchain.sh --only uv,jieli,ac79-sdk,python,zig,node,fm1-reader
-export JIELI_TOOLCHAIN="$PWD/.toolchain/jieli/toolchain" AC79_SDK="$PWD/.toolchain/ac79-sdk"   # (not the workflow's)
+UV_SYNC_ARGS="--no-default-groups --group qr" tools/setup_toolchain.sh --only uv,python,zig,node,fm1-reader
+# (the firmware's compiler and SDK files: the pinned :llvm image, tools/build.py; not the workflow's JieLi toolchain)
 export FM1_READER="${FM1_READER:-$PWD/.toolchain/fm1-reader}"
 [ -f ../fm1-reader/web/words.js ] && FM1_READER=$(cd ../fm1-reader && pwd)
 # the text rasteriser's libraries (the UI's fonts, keycaps and icons are drawn with them: tools/aa_raster.py), so a

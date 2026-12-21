@@ -84,6 +84,8 @@ All by Hügelton Instruments (Leo Kuroshita), in this tree:
 | wasm-media-encoders 0.7.0 by arseneyr (<https://github.com/arseneyr/wasm-media-encoders>): the web synth's MP3 encoder wrapper | MIT | `web/emu/vendor/mp3/WasmMediaEncoder.min.js`, `LICENSES/MIT-wasm-media-encoders.txt` |
 | LAME by the LAME project (<https://github.com/arseneyr/lame/tree/98db548e8e851defbba3184125ce10725355c332>): compiled into the web synth's separately loaded MP3 WebAssembly module | LGPL-2.0-or-later | `web/emu/vendor/mp3/mp3.wasm`, `LICENSES/LGPL-2.0-LAME.txt`, `LICENSES/LAME-NOTICE.txt` |
 | JieLi AC79 SDK by JieLi Technology: three of its files go into every `.fwsc` package (below); none are in this tree | Apache-2.0 | `LICENSES/Apache-2.0.txt` |
+| compiler-rt's builtins, from pi32v2-llvm (<https://github.com/jvitkauskas/pi32v2-llvm>, the LLVM project's): the functions the compiler calls for what the CPU has no instruction for (today `__udivdi3`, a 64-bit divide), linked into the firmware from the build image | Apache-2.0 WITH LLVM-exception (the exception: compiled into a program, they need no notice) | none in this tree |
+| `open_dis` by Charles Vestal (<https://github.com/charlesvestal/fm1-base>): a build tool that reads llvm-objdump's text as JieLi's objdump's; not part of the firmware | MPL-2.0 | `tools/open_dis.py`, `LICENSES/MPL-2.0-felucca-bsp.txt` (the same text) |
 | Official FM-1 V15 firmware by M-VAVE (<https://github.com/m-vave/fm1_open>): installed, unmodified, by the installer's "Return to official V15" (below); not part of the firmware | Apache-2.0 | `assets/m-vave/FM-1_015.fwsc`, `assets/m-vave/README.md`, `LICENSES/Apache-2.0.txt` |
 
 The exact browser-codec versions, source commits, build-source links and binary SHA-256 hashes are recorded in
@@ -97,8 +99,9 @@ CREDITS, a short list of these authors, licences and source URLs.
 
 A `.fwsc` package made by `tools/build.py` (with `tools/fm1pkg_make.py`; this is the package the
 web installer installs) holds three unmodified files from the JieLi AC79 SDK
-(<https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK>, `cpu/wl82/tools/`). They are read from your SDK
-checkout at build time (see BUILDING.md); no SDK files are in this tree.
+(<https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK>, `cpu/wl82/tools/`). They are copied at build time from the build
+image (fm1-firmware-build-image's `:llvm`, which carries them with the SDK's licence; see BUILDING.md); no SDK files
+are in this tree.
 
 | File in the package | What it is |
 | --- | --- |

@@ -29,23 +29,22 @@ tools/setup_toolchain.sh          # add --hw for the pi32v2 hardware emulator (t
 
 It needs [uv](https://docs.astral.sh/uv/), git, curl and Docker Desktop, and fetches:
 
-- the JieLi Linux toolchain (clang 4.0.1 for pi32v2). It is Linux x86-64 only: on macOS the build runs each tool in
-  the pinned `ghcr.io/ocean/fm1-firmware-build-image` container (Rosetta on Apple silicon), with no network, no
-  capabilities and the sources read-only. The image is Wolfi's glibc, libstdc++ and libgcc_s and nothing else, built,
-  signed and rebuilt every five days in [fm1-firmware-build-image](https://github.com/ocean/fm1-firmware-build-image),
-  whose `tools/verify.sh` checks its signature and attestations. Keep the source tree in a folder Docker can share, e.g. under `/Users`.
-- three files of the JieLi AC79 SDK (Apache-2.0: `cpu/wl82/tools/uboot.boot`, `cfg_tool.bin`, `cfg/eq_cfg_hw.bin`),
-  at a pinned commit;
 - Python 3.14 and its packages from `uv.lock` (hash-pinned; the UI font and icons are rasterised at build time);
 - Zig, whose `zig cc` compiles the browser emulator (`web/emu/`) to WebAssembly (one minisign-signed download; no
   Node, Python or npm in that build);
 - Node (the binary alone, no npm) for the web page and emulator tests;
 - osv-scanner, for `tools/osv_scan.sh`.
 
-[docs/SECURITY.md](docs/SECURITY.md) explains the pins, the scans and how to update them. Felucca's
-`tools/get_toolchain.sh` (an unpinned download into `~/.jieli`) is kept for reference only.
+The firmware's compiler isn't fetched: the build runs each tool in the pinned
+`ghcr.io/ocean/fm1-firmware-build-image:llvm` image, which Docker pulls by digest the first time. It holds Julius
+Vitkauskas's [pi32v2-llvm](https://github.com/jvitkauskas/pi32v2-llvm) (clang, ld.lld and LLVM's binary tools for
+pi32v2) and three files of the JieLi AC79 SDK every package carries (Apache-2.0: `uboot.boot`, `cfg_tool.bin`,
+`cfg/eq_cfg_hw.bin`), and runs natively on x86-64 and arm64, with no network, no capabilities and the sources
+read-only. It is built, signed and rebuilt every five days in
+[fm1-firmware-build-image](https://github.com/ocean/fm1-firmware-build-image), whose `tools/verify.sh` checks its
+signature and attestations. Keep the source tree in a folder Docker can share, e.g. under `/Users`.
 
-On Linux x86-64 the toolchain runs natively and Docker is not needed.
+[docs/SECURITY.md](docs/SECURITY.md) explains the pins, the scans and how to update them.
 
 ## Build
 
@@ -53,8 +52,8 @@ On Linux x86-64 the toolchain runs natively and Docker is not needed.
 ./build.sh
 ```
 
-`JIELI_TOOLCHAIN` and `AC79_SDK` override the default locations
-(`.toolchain/jieli/toolchain`, `.toolchain/ac79-sdk`); `JIELI_DOCKER_IMAGE` overrides the pinned container.
+`ESTAMPIE_BUILD_IMAGE` builds in another image (a local build of `:llvm`) instead of the pinned one. Until 22 December
+2026 ESTAMPIE was built with JieLi's closed toolchain (clang 4.0.1); the commit that moved it is in the history.
 
 `./build.sh --release 0.1` makes a release build: the package identity becomes `FM-1_378001` (378 spells "EST" on a
 phone keypad, then the release's own number from `RELEASES` in `tools/build.py`, three digits, as M-VAVE numbers its

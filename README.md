@@ -110,12 +110,12 @@ nothing is installed in your home directory. Needs [uv](https://docs.astral.sh/u
 ```sh
 tools/setup_toolchain.sh     # every tool, pinned by hash (tools/toolchain.lock); Python 3.14 from uv.lock
 tools/osv_scan.sh            # known vulnerabilities in everything the build runs (docs/SECURITY.md)
-./build.sh                   # build/estampie.fwsc: the firmware package (Docker runs the JieLi tools on macOS)
+./build.sh                   # build/estampie.fwsc: the firmware package (in the pinned pi32v2-llvm image)
 sh web/emu/build.sh          # build/emu/: the browser emulator (zig cc to WebAssembly)
 python3 -m http.server -d build/emu 8790     # open http://localhost:8790/
 ```
 
-Docker Desktop must be running for `./build.sh` on macOS.
+Docker Desktop must be running for `./build.sh`.
 
 ## Testing
 
@@ -123,7 +123,7 @@ Three levels, cheapest first:
 
 1. **Browser emulator** (`web/emu/`): the firmware's own C sources compiled to WebAssembly against a simulated
    FM-1. The quick loop for designing sounds and screens.
-2. **Host tests**: `tests/run_tests.sh` (with `AC79_SDK=.toolchain/ac79-sdk` and the venv on `PATH`): golden
+2. **Host tests**: `tests/run_tests.sh` (after `./build.sh`, with the venv on `PATH`): golden
    renders of every sound, the UI's layout lint, CPU budgets and more. The reverb's HALL cost check fails on
    Apple silicon hosts (it measures host instructions; CI has no counter and skips it); this is inherited.
 3. **Emulated hardware**: `tools/hw_check.sh` boots the real `build/estampie.fwsc` on an emulation of the

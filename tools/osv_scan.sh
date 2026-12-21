@@ -4,9 +4,10 @@
 #   python       uv.lock (the generators, the installer tools)
 #   node         whether a newer release of the pinned Node line is a security release (OSV doesn't cover Node)
 #   hw-emu       the Rust hardware emulator's Cargo.lock (when tools/setup_toolchain.sh --hw fetched it)
-#   build-image  the pinned container the JieLi tools run in (needs Docker): ghcr.io/ocean/fm1-firmware-build-image,
-#                Wolfi's glibc and C++ runtime, built with apko, signed and rebuilt every five days in
-#                github.com/ocean/fm1-firmware-build-image. Accepted findings, each with a reason and an expiry, are in
+#   build-image  the pinned container the firmware's tools run in (needs Docker): ghcr.io/ocean/fm1-firmware-build-image
+#                :llvm, pi32v2-llvm and the SDK's package files on Wolfi's base layout, built with apko, signed and
+#                rebuilt every five days in github.com/ocean/fm1-firmware-build-image (osv-scanner sees its Wolfi
+#                packages, not inside pi32v2-llvm's static binaries, which that repository takes by hand, a week old). Accepted findings, each with a reason and an expiry, are in
 #                tools/osv-build-image.toml. The tag's newer image is scanned too: once it fixes an accepted finding and
 #                is nine days old (five for the rebuild, four to move the pin), the scan fails, so the pin moves before
 #                the expiry

@@ -29,7 +29,7 @@ jobs:
       build: tools/ci_release.sh "$GITHUB_REF_NAME"
       packages: build/dist/*
       test: HOST_ONLY=1 tests/run_tests.sh
-      sdk: false                         # (tools/ci_release.sh checks out the pinned SDK commit itself)
+      sdk: false                         # (the SDK's package files come from the pinned build image: tools/build.py)
 
   notes:
     needs: build
