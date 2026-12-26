@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# ESTAMPIE: known vulnerabilities accepted in uv.lock's Python packages, for tools/osv_scan.sh --config. A finding goes
+# here only when its package has no fixed release yet, with a reason and an expiry: after ignoreUntil the scan fails
+# again, so each is re-checked. The packages run only at build and test time, on this repository's own inputs.
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+ignoreUntil = 2027-01-26
+reason = "Pillow <= 13.0.0 (CVE-2026-137940): ImageMath integer division and modulo can trigger a hardware exception. No fixed release yet (2026-12-26). ESTAMPIE never calls ImageMath: Pillow only draws the generated fonts and art from the repository's own files."

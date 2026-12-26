@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
 # ESTAMPIE: check everything the build runs against the OSV vulnerability database (osv.dev), with osv-scanner.
-#   python       uv.lock (the generators, the installer tools)
+#   python       uv.lock (the generators, the installer tools); accepted findings, each with a reason and an expiry,
+#                in tools/osv-python.toml
 #   node         whether a newer release of the pinned Node line is a security release (OSV doesn't cover Node)
 #   hw-emu       the Rust hardware emulator's Cargo.lock (when tools/setup_toolchain.sh --hw fetched it)
 #   build-image  the pinned container the firmware's tools run in (needs Docker): ghcr.io/ocean/fm1-firmware-build-image
@@ -54,7 +55,7 @@ skip() { echo "osv_scan: $1: skipped ($2)"; }
 for part in $PARTS; do
     case $part in
     python)
-        scan python source --lockfile uv.lock ;;
+        scan python source --config tools/osv-python.toml --lockfile uv.lock ;;
     node)
         # The Node pinned in the lock, not whatever node is on the PATH (a CI runner's own is not ours).
         have=$(awk '$1 == "node" { print "v" $3; exit }' tools/toolchain.lock)
