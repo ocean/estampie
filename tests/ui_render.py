@@ -23,7 +23,7 @@ for f in sorted((out / "ppm").glob("*.ppm")):
         p2, name = name.split("_", 1)
         pal = f"{pal}_{p2}"
     (out / pal).mkdir(parents=True, exist_ok=True)
-    img = Image.open(f).convert("RGB")
+    img = Image.open(f, formats=["PPM"]).convert("RGB")
     img.save(out / pal / f"{name}.png")
     shots.setdefault(pal, []).append((name, img))
     if styled:
@@ -68,5 +68,5 @@ for pal, items in shots.items():
 print(f"ui_render: PNGs in {out}/<palette>/ and {out}/sheet_<palette>.png")
 if len(sys.argv) > 2:
     for f in sorted(Path(sys.argv[2]).glob("*.ppm")):
-        Image.open(f).convert("RGB").save(f.with_suffix(".png"))
+        Image.open(f, formats=["PPM"]).convert("RGB").save(f.with_suffix(".png"))
     print(f"ui_render: rolling-digit filmstrips in {sys.argv[2]}/*.png")

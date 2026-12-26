@@ -65,7 +65,7 @@ for look in ("vellum", "tavern"):
     ims = []
     for i, name in enumerate(NAMES, 1):
         src = raw / f"{look}_{i:02d}.ppm"
-        im = Image.open(src if src.exists() else raw / f"{look}_{i:02d}.png").convert("RGB")
+        im = Image.open(src if src.exists() else raw / f"{look}_{i:02d}.png", formats=["PPM", "PNG"]).convert("RGB")
         assert im.size == (240, 240), (look, name, im.size)
         im.resize((720, 720), Image.NEAREST).save(out / look / f"{i:02d}-{name}.png", optimize=True)
         ims.append(im)

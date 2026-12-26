@@ -29,7 +29,7 @@ def main(out):
         sys.exit(f"about qr: no {out}/ppm/*_about.ppm (tests/ui_render.c first)")
     bad = 0
     for p in shots:
-        screen = Image.open(p).convert("RGB")
+        screen = Image.open(p, formats=["PPM"]).convert("RGB")
         big = screen.resize((960, 960), Image.NEAREST)                  # (the screen as a camera frames it)
         photo = ImageEnhance.Contrast(big.filter(ImageFilter.GaussianBlur(3))).enhance(0.6)
         got = {"sharp": reads(big), "photographed": reads(photo)}

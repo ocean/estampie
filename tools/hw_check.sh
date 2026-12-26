@@ -18,7 +18,7 @@ OUT=$(FM1_LCD_PPM=build/hw/screen.ppm DIAG_FAST=1 "$DIAG" "$PKG" "$LIMIT" 2>&1) 
 LCD=$(printf '%s\n' "$OUT" | sed -n 's/^LCD: \([0-9]*\) pixels.*/\1/p')
 STOP=$(printf '%s\n' "$OUT" | sed -n 's/^diagnose: //p')
 [ -x .venv/bin/python3 ] && PY=.venv/bin/python3 || PY=python3
-[ -f build/hw/screen.ppm ] && "$PY" -c "from PIL import Image; Image.open('build/hw/screen.ppm').save('build/hw/screen.png')"
+[ -f build/hw/screen.ppm ] && "$PY" -c "from PIL import Image; Image.open('build/hw/screen.ppm', formats=['PPM']).save('build/hw/screen.png')"
 echo "hw_check: $PKG: $STOP; LCD ${LCD:-0} pixels written; screen in build/hw/screen.png"
 case "$STOP" in
     "instruction limit"*) [ "${LCD:-0}" -gt 0 ] || { echo "hw_check: nothing drawn"; exit 1; } ;;

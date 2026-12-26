@@ -102,6 +102,8 @@ on this repository's sources and is thrown away after each file.
 
 `tools/osv-python.toml` does the same for uv.lock's Python packages. It holds one today: Pillow 13.0.0's ImageMath
 advisory (GHSA-rr9w-vmjp-9cg9), which has no fixed release yet. ESTAMPIE never calls ImageMath.
+Every `Image.open` names the formats it expects (`formats=["PPM"]` and so on), so Pillow's other decoders, where
+most of its advisories have been, never run.
 
 The image used to be distroless's `cc-debian13`. Debian leaves many fixes for months, and its image carried 47 accepted
 findings in glibc, openssl and the gcc runtime. Wolfi, Chainguard's distribution, ships fixes within days, and the image

@@ -16,6 +16,6 @@ from PIL import Image
 src, dst = Path(sys.argv[1]) / "ppm", Path(sys.argv[2])
 for f in sorted(src.glob("VELLUM_*.ppm")):
     name = f.stem.split("_", 1)[1]
-    Image.open(f).convert("RGB").save(dst / f"{name}.png", optimize=True)
+    Image.open(f, formats=["PPM"]).convert("RGB").save(dst / f"{name}.png", optimize=True)
     print(f"guide: {dst / (name + '.png')}")
 PY

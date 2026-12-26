@@ -326,7 +326,7 @@ def at(x, y):
 
 def photo(path):
     from PIL import Image, ImageEnhance
-    im = Image.open(path).convert("RGB")
+    im = Image.open(path, formats=["JPEG"]).convert("RGB")
     assert im.size == (1750, 1050), im.size
     im = im.crop(CROP).resize((PW * 2, round(PH * 2)), Image.LANCZOS)
     im = ImageEnhance.Brightness(ImageEnhance.Color(im).enhance(0.5)).enhance(0.55)
@@ -505,7 +505,7 @@ def main():
         png = out_path + ".tmp.png"
         subprocess.run(["rsvg-convert", "-w", str(W), "-h", str(H), "-o", png, a.svg], check=True)
         from PIL import Image
-        im = Image.open(png).convert("RGB")
+        im = Image.open(png, formats=["PNG"]).convert("RGB")
         if out_path == a.jpg:
             im.save(out_path, "JPEG", quality=90, optimize=True, progressive=True, subsampling=0)
         else:
